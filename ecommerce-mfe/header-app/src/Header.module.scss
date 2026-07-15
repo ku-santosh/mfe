@@ -1,0 +1,40 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md) var(--space-xl);
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+  font-family: var(--font-family);
+}
+
+.logo {
+  font-weight: 700;
+  font-size: var(--font-size-lg);
+  color: var(--color-primary);
+}
+
+.nav {
+  display: flex;
+  gap: var(--space-lg);
+
+  a {
+    color: var(--color-text);
+    text-decoration: none;
+    &:hover { color: var(--color-primary); }
+  }
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
+.user { color: var(--color-text-muted); font-size: var(--font-size-sm); }
+
+.cartLink {
+  color: var(--color-text);
+  text-decoration: none;
+  font-weight: 600;
+}

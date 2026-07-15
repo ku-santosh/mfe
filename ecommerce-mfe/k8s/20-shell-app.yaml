@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shell-app
+  namespace: shop-mfe
+  labels: { app: shell-app }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: shell-app }
+  template:
+    metadata:
+      labels: { app: shell-app }
+    spec:
+      containers:
+        - name: shell-app
+          image: registry.example.com/shop-mfe/shell-app:latest
+          ports: [{ containerPort: 80 }]
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "150m", memory: "128Mi" }
+          readinessProbe:
+            httpGet: { path: /health, port: 80 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 80 }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shell-app
+  namespace: shop-mfe
+spec:
+  selector: { app: shell-app }
+  ports:
+    - { port: 80, targetPort: 80 }

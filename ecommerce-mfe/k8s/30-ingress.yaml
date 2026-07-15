@@ -1,0 +1,44 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop-mfe-ingress
+  namespace: shop-mfe
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          # Micro app bundles — the shell app fetches remoteEntry.js and
+          # chunks from these paths at runtime.
+          - path: /remotes/header
+            pathType: Prefix
+            backend:
+              service: { name: header-app, port: { number: 80 } }
+          - path: /remotes/catalog
+            pathType: Prefix
+            backend:
+              service: { name: catalog-app, port: { number: 80 } }
+          - path: /remotes/cart
+            pathType: Prefix
+            backend:
+              service: { name: cart-app, port: { number: 80 } }
+
+          # Backend APIs
+          - path: /api/products
+            pathType: Prefix
+            backend:
+              service: { name: product-service, port: { number: 8080 } }
+          - path: /api/pricing
+            pathType: Prefix
+            backend:
+              service: { name: pricing-service, port: { number: 8000 } }
+
+          # Everything else goes to the shell app
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: shell-app, port: { number: 80 } }

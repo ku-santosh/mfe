@@ -1,0 +1,64 @@
+version: "3.9"
+
+services:
+  # --- Backend ---
+  product-service:
+    build: ./backend/product-service
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: default
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pricing-service:
+    build: ./backend/pricing-service
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- Frontend micro apps ---
+  header-app:
+    build: ./header-app
+    ports:
+      - "3001:80"
+
+  catalog-app:
+    build: ./catalog-app
+    ports:
+      - "3002:80"
+    depends_on:
+      - product-service
+
+  cart-app:
+    build: ./cart-app
+    ports:
+      - "3003:80"
+    depends_on:
+      - pricing-service
+
+  # --- Shell (host) app ---
+  shell-app:
+    build:
+      context: ./shell-app
+      args:
+        HEADER_APP_URL: http://localhost:3001
+        CATALOG_APP_URL: http://localhost:3002
+        CART_APP_URL: http://localhost:3003
+    ports:
+      - "3000:80"
+    depends_on:
+      - header-app
+      - catalog-app
+      - cart-app
+
+networks:
+  default:
+    name: shop-mfe-network

@@ -1,0 +1,14 @@
+{
+  "name": "@shop/event-bus",
+  "version": "1.0.0",
+  "description": "Tiny window-CustomEvent based event bus shared across all micro apps",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p .",
+    "prepare": "npm run build"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.5"
+  }
+}

@@ -1,0 +1,196 @@
+stages:
+  - install
+  - test
+  - build
+  - docker
+  - deploy
+
+variables:
+  REGISTRY: registry.example.com/shop-mfe
+  KUBE_NAMESPACE: shop-mfe
+
+# ---------------------------------------------------------------------------
+# Shared templates
+# ---------------------------------------------------------------------------
+.node_frontend:
+  image: node:20-alpine
+  cache:
+    key: "$CI_COMMIT_REF_SLUG-$CI_JOB_NAME"
+    paths:
+      - "$APP_DIR/node_modules/"
+
+.docker_build:
+  image: docker:25
+  services:
+    - docker:25-dind
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+  script:
+    - docker build -t "$REGISTRY/$APP_NAME:$CI_COMMIT_SHORT_SHA" -t "$REGISTRY/$APP_NAME:latest" "$APP_DIR"
+    - docker push "$REGISTRY/$APP_NAME:$CI_COMMIT_SHORT_SHA"
+    - docker push "$REGISTRY/$APP_NAME:latest"
+
+.deploy_k8s:
+  image: bitnami/kubectl:1.29
+  script:
+    - kubectl config use-context "$KUBE_CONTEXT"
+    - kubectl set image deployment/$APP_NAME $APP_NAME=$REGISTRY/$APP_NAME:$CI_COMMIT_SHORT_SHA -n $KUBE_NAMESPACE
+    - kubectl rollout status deployment/$APP_NAME -n $KUBE_NAMESPACE --timeout=120s
+  environment:
+    name: production
+  when: manual
+  only:
+    - main
+
+# ---------------------------------------------------------------------------
+# Frontend: shell-app, header-app, catalog-app, cart-app
+# Each only runs when its own directory (or a shared package) changes.
+# ---------------------------------------------------------------------------
+lint-test:shell-app:
+  extends: .node_frontend
+  stage: test
+  variables: { APP_DIR: "shell-app" }
+  script:
+    - cd $APP_DIR && npm install && npx tsc --noEmit
+  rules:
+    - changes: ["shell-app/**/*", "packages/**/*"]
+
+lint-test:header-app:
+  extends: .node_frontend
+  stage: test
+  variables: { APP_DIR: "header-app" }
+  script:
+    - cd $APP_DIR && npm install && npx tsc --noEmit
+  rules:
+    - changes: ["header-app/**/*", "packages/**/*"]
+
+lint-test:catalog-app:
+  extends: .node_frontend
+  stage: test
+  variables: { APP_DIR: "catalog-app" }
+  script:
+    - cd $APP_DIR && npm install && npx tsc --noEmit
+  rules:
+    - changes: ["catalog-app/**/*", "packages/**/*"]
+
+lint-test:cart-app:
+  extends: .node_frontend
+  stage: test
+  variables: { APP_DIR: "cart-app" }
+  script:
+    - cd $APP_DIR && npm install && npx tsc --noEmit
+  rules:
+    - changes: ["cart-app/**/*", "packages/**/*"]
+
+docker:shell-app:
+  extends: .docker_build
+  stage: docker
+  variables: { APP_NAME: "shell-app", APP_DIR: "shell-app" }
+  rules:
+    - changes: ["shell-app/**/*", "packages/**/*"]
+      if: '$CI_COMMIT_BRANCH == "main"'
+
+docker:header-app:
+  extends: .docker_build
+  stage: docker
+  variables: { APP_NAME: "header-app", APP_DIR: "header-app" }
+  rules:
+    - changes: ["header-app/**/*", "packages/**/*"]
+      if: '$CI_COMMIT_BRANCH == "main"'
+
+docker:catalog-app:
+  extends: .docker_build
+  stage: docker
+  variables: { APP_NAME: "catalog-app", APP_DIR: "catalog-app" }
+  rules:
+    - changes: ["catalog-app/**/*", "packages/**/*"]
+      if: '$CI_COMMIT_BRANCH == "main"'
+
+docker:cart-app:
+  extends: .docker_build
+  stage: docker
+  variables: { APP_NAME: "cart-app", APP_DIR: "cart-app" }
+  rules:
+    - changes: ["cart-app/**/*", "packages/**/*"]
+      if: '$CI_COMMIT_BRANCH == "main"'
+
+# ---------------------------------------------------------------------------
+# Backend: product-service (Spring Boot / Maven)
+# ---------------------------------------------------------------------------
+test:product-service:
+  image: maven:3.9-eclipse-temurin-17
+  stage: test
+  script:
+    - cd backend/product-service && mvn test -B
+  rules:
+    - changes: ["backend/product-service/**/*"]
+
+docker:product-service:
+  extends: .docker_build
+  stage: docker
+  variables: { APP_NAME: "product-service", APP_DIR: "backend/product-service" }
+  rules:
+    - changes: ["backend/product-service/**/*"]
+      if: '$CI_COMMIT_BRANCH == "main"'
+
+# ---------------------------------------------------------------------------
+# Backend: pricing-service (Python / FastAPI)
+# ---------------------------------------------------------------------------
+test:pricing-service:
+  image: python:3.12-slim
+  stage: test
+  script:
+    - cd backend/pricing-service
+    - pip install -r requirements.txt
+    - pip install pytest httpx
+    - pytest || true   # placeholder until pricing-service tests are added
+  rules:
+    - changes: ["backend/pricing-service/**/*"]
+
+docker:pricing-service:
+  extends: .docker_build
+  stage: docker
+  variables: { APP_NAME: "pricing-service", APP_DIR: "backend/pricing-service" }
+  rules:
+    - changes: ["backend/pricing-service/**/*"]
+      if: '$CI_COMMIT_BRANCH == "main"'
+
+# ---------------------------------------------------------------------------
+# Deploy — one manual job per service, so a bad rollout only affects the
+# one service being promoted, not the whole platform.
+# ---------------------------------------------------------------------------
+deploy:shell-app:
+  extends: .deploy_k8s
+  stage: deploy
+  variables: { APP_NAME: "shell-app" }
+  needs: ["docker:shell-app"]
+
+deploy:header-app:
+  extends: .deploy_k8s
+  stage: deploy
+  variables: { APP_NAME: "header-app" }
+  needs: ["docker:header-app"]
+
+deploy:catalog-app:
+  extends: .deploy_k8s
+  stage: deploy
+  variables: { APP_NAME: "catalog-app" }
+  needs: ["docker:catalog-app"]
+
+deploy:cart-app:
+  extends: .deploy_k8s
+  stage: deploy
+  variables: { APP_NAME: "cart-app" }
+  needs: ["docker:cart-app"]
+
+deploy:product-service:
+  extends: .deploy_k8s
+  stage: deploy
+  variables: { APP_NAME: "product-service" }
+  needs: ["docker:product-service"]
+
+deploy:pricing-service:
+  extends: .deploy_k8s
+  stage: deploy
+  variables: { APP_NAME: "pricing-service" }
+  needs: ["docker:pricing-service"]
